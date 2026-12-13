@@ -1,0 +1,6 @@
+{
+  "name": "Ludo Master",
+  "description": "Classic Ludo King-style board game with 3D dice, smart AI opponents, local multiplayer, and full classic rules.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
