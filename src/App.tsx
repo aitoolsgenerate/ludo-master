@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
-  Dice5,
   Layers,
   Pause,
   RotateCcw,
@@ -9,7 +8,6 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { Dice3D } from './components/Dice3D';
 import { HomeScreen } from './components/HomeScreen';
 import { LudoBoard } from './components/LudoBoard';
 import {
@@ -19,6 +17,7 @@ import {
   StageAndThemeModal,
 } from './components/Modals';
 import { PlayerHudCard } from './components/PlayerHudCard';
+import { OfflineIndicator } from './components/PWAControls';
 import { SnakesBoard } from './components/SnakesBoard';
 import { WinnerCelebration } from './components/WinnerCelebration';
 import {
@@ -57,6 +56,11 @@ import {
   SnakesGameState,
   TokenZone,
 } from './types/ludo';
+import {
+  downloadGameForOffline,
+  OfflineState,
+  verifyOfflineReadiness,
+} from './utils/offlineManager';
 import { soundEngine } from './utils/sound';
 import {
   ActiveMatchState,
@@ -101,6 +105,19 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showStagePicker, setShowStagePicker] = useState(false);
 
+  // Offline / PWA download state
+  const [offlineState, setOfflineState] = useState<OfflineState>({
+    status: 'idle',
+    progress: 0,
+    downloadedFiles: 0,
+    totalFiles: 0,
+    downloadedBytes: 0,
+    totalBytes: 0,
+    lastSyncedAt: null,
+    swRegistered: false,
+    errorMessage: null,
+  });
+
   // Transient animation states
   const [isDiceRolling, setIsDiceRolling] = useState(false);
   const [animatingLudoToken, setAnimatingLudoToken] = useState<{
@@ -137,6 +154,21 @@ export default function App() {
   useEffect(() => {
     return () => clearAllTimers();
   }, [clearAllTimers]);
+
+  useEffect(() => {
+    let active = true;
+    verifyOfflineReadiness().then((verified) => {
+      if (active) setOfflineState(verified);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleDownloadOffline = useCallback(() => {
+    soundEngine.playClick();
+    void downloadGameForOffline(setOfflineState);
+  }, []);
 
   useEffect(() => {
     if (screen === 'GAME' && matchState) {
@@ -772,7 +804,10 @@ export default function App() {
             soundEngine.playClick();
             setShowSettings(true);
           }}
+          offlineState={offlineState}
+          onDownloadOffline={handleDownloadOffline}
         />
+        <OfflineIndicator isReady={offlineState.status === 'ready'} />
         {showRules && (
           <RulesModal initialTab={setupGameType} onClose={() => setShowRules(false)} />
         )}
@@ -782,6 +817,8 @@ export default function App() {
             onUpdateSettings={handleUpdateSettings}
             onResetStats={handleResetStats}
             onClose={() => setShowSettings(false)}
+            offlineState={offlineState}
+            onDownloadOffline={handleDownloadOffline}
           />
         )}
       </>
@@ -816,14 +853,32 @@ export default function App() {
     return currentPlayer.isAI ? 'Bot thinking...' : 'Your turn';
   };
 
-  // Split players cleanly across left & right columns on desktop (works for 2..6 players)
-  const leftPlayers = matchState.players.filter((_, idx) => idx % 2 === 0);
-  const rightPlayers = matchState.players.filter((_, idx) => idx % 2 === 1);
+  const diceActionText = (compact: boolean): string => {
+    if (isDiceRolling) return 'Rolling...';
+    if (matchState.gameType === 'ludo' && matchState.phase === 'SELECT_TOKEN') {
+      return `Rolled ${matchState.diceValue}`;
+    }
+    if (matchState.phase === 'ANIMATING') return 'Moving...';
+    if (currentPlayer.isAI) return compact ? 'Bot...' : 'Bot Turn...';
+    return compact ? 'Roll' : 'Roll Dice';
+  };
 
   const renderPlayerCard = (
     p: (typeof matchState.players)[number],
     compact = false
   ) => {
+    const isTurn = currentPlayer.color === p.color;
+    const sharedDiceProps = isTurn
+      ? {
+          diceValue: matchState.diceValue,
+          isDiceRolling,
+          canHumanRoll,
+          diceColor: settings.diceColor,
+          diceActionText: diceActionText(compact),
+          onRollDice: triggerRollDice,
+        }
+      : {};
+
     if (matchState.gameType === 'ludo') {
       return (
         <PlayerHudCard
@@ -831,13 +886,14 @@ export default function App() {
           color={p.color}
           name={p.name}
           isAI={p.isAI}
-          isCurrentTurn={currentPlayer.color === p.color}
+          isCurrentTurn={isTurn}
           isWinner={matchState.winner === p.color}
           phaseLabel={phaseLabelFor(p.color)}
           compact={compact}
           tokens={matchState.tokens[p.color] ?? []}
           captures={(p as GameState['players'][number]).captures}
           killToEnterHome={settings.killToEnterHome}
+          {...sharedDiceProps}
         />
       );
     }
@@ -848,15 +904,61 @@ export default function App() {
         color={sp.color}
         name={sp.name}
         isAI={sp.isAI}
-        isCurrentTurn={currentPlayer.color === sp.color}
+        isCurrentTurn={isTurn}
         isWinner={matchState.winner === sp.color}
         phaseLabel={phaseLabelFor(sp.color)}
         compact={compact}
         snakeTile={sp.position}
         laddersClimbed={sp.laddersClimbed}
+        {...sharedDiceProps}
       />
     );
   };
+
+  // Position players on their matching side/corner of the board
+  const playerBySeat = new Map(matchState.players.map((p) => [p.seatIndex, p]));
+  const isLudo4 = matchState.gameType === 'ludo' && matchState.armCount === 4;
+  const isLudo6 = matchState.gameType === 'ludo' && matchState.armCount === 6;
+
+  const desktopLeftPlayers = isLudo4
+    ? [playerBySeat.get(0), playerBySeat.get(3)].filter(
+        (p): p is NonNullable<typeof p> => Boolean(p)
+      )
+    : isLudo6
+      ? [playerBySeat.get(5), playerBySeat.get(4), playerBySeat.get(3)].filter(
+          (p): p is NonNullable<typeof p> => Boolean(p)
+        )
+      : matchState.players.filter((_, idx) => idx % 2 === 0);
+
+  const desktopRightPlayers = isLudo4
+    ? [playerBySeat.get(1), playerBySeat.get(2)].filter(
+        (p): p is NonNullable<typeof p> => Boolean(p)
+      )
+    : isLudo6
+      ? [playerBySeat.get(0), playerBySeat.get(1), playerBySeat.get(2)].filter(
+          (p): p is NonNullable<typeof p> => Boolean(p)
+        )
+      : matchState.players.filter((_, idx) => idx % 2 === 1);
+
+  const mobileTopSlots: Array<(typeof matchState.players)[number] | null> = isLudo4
+    ? [playerBySeat.get(0) ?? null, playerBySeat.get(1) ?? null]
+    : isLudo6
+      ? [
+          playerBySeat.get(5) ?? null,
+          playerBySeat.get(0) ?? null,
+          playerBySeat.get(1) ?? null,
+        ]
+      : matchState.players.slice(0, Math.ceil(matchState.players.length / 2));
+
+  const mobileBottomSlots: Array<(typeof matchState.players)[number] | null> = isLudo4
+    ? [playerBySeat.get(3) ?? null, playerBySeat.get(2) ?? null]
+    : isLudo6
+      ? [
+          playerBySeat.get(4) ?? null,
+          playerBySeat.get(3) ?? null,
+          playerBySeat.get(2) ?? null,
+        ]
+      : matchState.players.slice(Math.ceil(matchState.players.length / 2));
 
   return (
     <div
@@ -952,19 +1054,29 @@ export default function App() {
       </header>
 
       {/* Main Game Arena */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-4 flex flex-col lg:grid lg:grid-cols-12 items-center justify-center gap-3 sm:gap-5">
-        {/* Mobile/Tablet Player Grid (2 cols for <=4P, 3 cols for 5-6P) */}
+      <main className="flex-1 w-full max-w-7xl mx-auto px-3 sm:px-6 py-2.5 sm:py-4 flex flex-col lg:grid lg:grid-cols-12 items-center justify-center gap-2.5 sm:gap-5">
+        {/* Mobile/Tablet Top Players Row (matches top-left & top-right of board) */}
         <div
           className={`w-full grid gap-1.5 sm:gap-2 lg:hidden ${
             matchState.players.length > 4 ? 'grid-cols-3' : 'grid-cols-2'
           }`}
         >
-          {matchState.players.map((p) => renderPlayerCard(p, true))}
+          {mobileTopSlots.map((p, idx) =>
+            p ? renderPlayerCard(p, true) : <div key={`m-top-empty-${idx}`} />
+          )}
         </div>
 
-        {/* Desktop Left Column */}
-        <aside className="hidden lg:flex lg:col-span-3 w-full flex-col gap-3 self-center">
-          {leftPlayers.map((p) => renderPlayerCard(p, matchState.players.length > 4))}
+        {/* Desktop Left Column (Left-side players aligned to Top-Left / Bottom-Left) */}
+        <aside className="hidden lg:flex lg:col-span-3 w-full h-full max-h-[640px] flex-col justify-between gap-3 self-center">
+          <div className="flex flex-col gap-3">
+            {isLudo4
+              ? playerBySeat.get(0)
+                ? renderPlayerCard(playerBySeat.get(0)!, false)
+                : <div />
+              : desktopLeftPlayers
+                  .slice(0, isLudo6 ? 2 : Math.ceil(desktopLeftPlayers.length / 2))
+                  .map((p) => renderPlayerCard(p, matchState.players.length > 4))}
+          </div>
 
           <div className="rounded-2xl bg-slate-900/70 border border-slate-800 p-3.5 text-xs text-slate-400 space-y-1.5">
             <div className="flex items-center justify-between">
@@ -985,6 +1097,19 @@ export default function App() {
                 #{matchState.turnCount}
               </span>
             </div>
+            <p className="pt-1 border-t border-slate-800/80 text-slate-300 leading-snug">
+              {matchState.statusMessage}
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-3">
+            {isLudo4
+              ? playerBySeat.get(3)
+                ? renderPlayerCard(playerBySeat.get(3)!, false)
+                : null
+              : desktopLeftPlayers
+                  .slice(isLudo6 ? 2 : Math.ceil(desktopLeftPlayers.length / 2))
+                  .map((p) => renderPlayerCard(p, matchState.players.length > 4))}
           </div>
         </aside>
 
@@ -1008,111 +1133,49 @@ export default function App() {
           )}
         </section>
 
-        {/* Desktop Right Column (Players + 3D Dice Dock) */}
-        <aside className="hidden lg:flex lg:col-span-3 w-full flex-col gap-3 self-center">
-          {rightPlayers.map((p) => renderPlayerCard(p, matchState.players.length > 4))}
+        {/* Desktop Right Column (Right-side players aligned to Top-Right / Bottom-Right) */}
+        <aside className="hidden lg:flex lg:col-span-3 w-full h-full max-h-[640px] flex-col justify-between gap-3 self-center">
+          <div className="flex flex-col gap-3">
+            {isLudo4
+              ? playerBySeat.get(1)
+                ? renderPlayerCard(playerBySeat.get(1)!, false)
+                : <div />
+              : desktopRightPlayers
+                  .slice(0, isLudo6 ? 2 : Math.ceil(desktopRightPlayers.length / 2))
+                  .map((p) => renderPlayerCard(p, matchState.players.length > 4))}
+          </div>
 
-          <div
-            className="rounded-3xl bg-slate-900/95 border p-4 flex flex-col items-center text-center gap-3 shadow-xl"
-            style={{ borderColor: `${currentPalette.ring}55` }}
-          >
-            <div className="text-xs font-semibold text-slate-300 flex items-center gap-2">
-              <span
-                className="w-2.5 h-2.5 rounded-full"
-                style={{ backgroundColor: currentPalette.primary }}
-              />
-              <span>{currentPlayer.name}&apos;s Turn</span>
-            </div>
-
-            <Dice3D
-              value={matchState.diceValue}
-              rolling={isDiceRolling}
-              disabled={!canHumanRoll}
-              playerColor={currentPlayer.color}
-              diceColor={settings.diceColor}
-              onRoll={triggerRollDice}
-              size={60}
-              label={`Roll dice for ${currentPlayer.name}`}
-            />
-
-            <button
-              type="button"
-              onClick={triggerRollDice}
-              disabled={!canHumanRoll}
-              className={`w-full min-h-[46px] px-5 py-2.5 rounded-2xl font-display font-bold text-base flex items-center justify-center gap-2 transition-all whitespace-nowrap ${
-                canHumanRoll
-                  ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-lg shadow-amber-500/20 cursor-pointer active:scale-[0.98]'
-                  : 'bg-slate-800 text-slate-400 cursor-not-allowed'
-              }`}
-            >
-              <Dice5 className="w-5 h-5" />
-              <span>
-                {isDiceRolling
-                  ? 'Rolling...'
-                  : matchState.gameType === 'ludo' && matchState.phase === 'SELECT_TOKEN'
-                    ? `Rolled ${matchState.diceValue}`
-                    : currentPlayer.isAI
-                      ? 'Bot Turn...'
-                      : 'Roll Dice'}
-              </span>
-            </button>
-
-            <p className="text-xs text-slate-400 min-h-[30px] flex items-center justify-center">
-              {matchState.statusMessage}
-            </p>
+          <div className="flex flex-col gap-3">
+            {isLudo4
+              ? playerBySeat.get(2)
+                ? renderPlayerCard(playerBySeat.get(2)!, false)
+                : null
+              : desktopRightPlayers
+                  .slice(isLudo6 ? 2 : Math.ceil(desktopRightPlayers.length / 2))
+                  .map((p) => renderPlayerCard(p, matchState.players.length > 4))}
           </div>
         </aside>
 
-        {/* Mobile Bottom Dice Dock */}
-        <section className="w-full lg:hidden rounded-2xl bg-slate-900/95 border border-slate-800 px-3.5 py-2.5 flex items-center justify-between gap-3 shadow-xl">
-          <div className="flex items-center gap-3 min-w-0 flex-1">
-            <Dice3D
-              value={matchState.diceValue}
-              rolling={isDiceRolling}
-              disabled={!canHumanRoll}
-              playerColor={currentPlayer.color}
-              diceColor={settings.diceColor}
-              onRoll={triggerRollDice}
-              size={46}
-              label={`Roll dice for ${currentPlayer.name}`}
-            />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: currentPalette.primary }}
-                />
-                <span className="font-display font-bold text-sm text-white truncate">
-                  {currentPlayer.name}
-                </span>
-              </div>
-              <p className="text-xs text-slate-300 truncate mt-0.5">
-                {matchState.statusMessage}
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={triggerRollDice}
-            disabled={!canHumanRoll}
-            className={`min-h-[46px] px-5 py-2.5 rounded-xl font-display font-bold text-sm flex items-center gap-1.5 shrink-0 transition-all whitespace-nowrap ${
-              canHumanRoll
-                ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 shadow-md cursor-pointer active:scale-95'
-                : 'bg-slate-800 text-slate-400 cursor-not-allowed'
+        {/* Mobile/Tablet Bottom Players Row (matches bottom-left & bottom-right of board) */}
+        {mobileBottomSlots.some(Boolean) && (
+          <div
+            className={`w-full grid gap-1.5 sm:gap-2 lg:hidden ${
+              matchState.players.length > 4 ? 'grid-cols-3' : 'grid-cols-2'
             }`}
           >
-            <Dice5 className="w-4 h-4" />
-            <span>
-              {isDiceRolling
-                ? 'Rolling'
-                : matchState.gameType === 'ludo' && matchState.phase === 'SELECT_TOKEN'
-                  ? `Rolled ${matchState.diceValue}`
-                  : currentPlayer.isAI
-                    ? 'Bot...'
-                    : 'Roll'}
-            </span>
-          </button>
+            {mobileBottomSlots.map((p, idx) =>
+              p ? renderPlayerCard(p, true) : <div key={`m-bot-empty-${idx}`} />
+            )}
+          </div>
+        )}
+
+        {/* Mobile Status Strip */}
+        <section className="w-full lg:hidden rounded-xl bg-slate-900/90 border border-slate-800 px-3 py-2 flex items-center gap-2 shadow">
+          <span
+            className="w-2.5 h-2.5 rounded-full shrink-0"
+            style={{ backgroundColor: currentPalette.primary }}
+          />
+          <p className="text-xs text-slate-200 truncate">{matchState.statusMessage}</p>
         </section>
       </main>
 
@@ -1172,6 +1235,8 @@ export default function App() {
           onUpdateSettings={handleUpdateSettings}
           onResetStats={handleResetStats}
           onClose={() => setShowSettings(false)}
+          offlineState={offlineState}
+          onDownloadOffline={handleDownloadOffline}
         />
       )}
 
@@ -1187,6 +1252,8 @@ export default function App() {
           onReturnHome={handleQuitToHome}
         />
       )}
+
+      <OfflineIndicator isReady={offlineState.status === 'ready'} />
     </div>
   );
 }

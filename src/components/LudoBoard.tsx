@@ -288,12 +288,10 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
               <rect x={x + 95} y={y + 95} width={410} height={410} rx={48} fill="#FFFFFF" stroke={pal.dark} strokeWidth={6} />
               {YARD_SLOTS_4[sector].map((slot, slotIdx) => (
                 <g key={`slot4-${sector}-${slotIdx}`}>
-                  <rect
-                    x={slot.x * 100 - 52}
-                    y={slot.y * 100 - 52}
-                    width={104}
-                    height={104}
-                    rx={26}
+                  <circle
+                    cx={slot.x * 100}
+                    cy={slot.y * 100}
+                    r={52}
                     fill={pal.tint}
                     stroke={pal.primary}
                     strokeWidth={5}
@@ -359,22 +357,18 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
               </g>
               {YARD_SLOTS_6[sector].map((slot, slotIdx) => (
                 <g key={`slot6-${sector}-${slotIdx}`}>
-                  <rect
-                    x={slot.x * 100 - 34}
-                    y={slot.y * 100 - 34}
-                    width={68}
-                    height={68}
-                    rx={18}
+                  <circle
+                    cx={slot.x * 100}
+                    cy={slot.y * 100}
+                    r={34}
                     fill="#FFFFFF"
                     stroke={pal.dark}
                     strokeWidth={4}
                   />
-                  <rect
-                    x={slot.x * 100 - 22}
-                    y={slot.y * 100 - 22}
-                    width={44}
-                    height={44}
-                    rx={11}
+                  <circle
+                    cx={slot.x * 100}
+                    cy={slot.y * 100}
+                    r={22}
                     fill={pal.tint}
                     stroke={pal.primary}
                     strokeWidth={2.5}
@@ -542,7 +536,11 @@ export const LudoBoard: React.FC<LudoBoardProps> = ({
                   }}
                 >
                   {isSelectable && (
-                    <span className="absolute inset-[-10%] rounded-xl border-[2.5px] border-slate-900/85 bg-white/40 animate-token-ring" />
+                    <span
+                      className={`absolute inset-[-10%] border-[2.5px] border-slate-900/85 bg-white/40 animate-token-ring ${
+                        tokenShape === 'circle' ? 'rounded-full' : 'rounded-xl'
+                      }`}
+                    />
                   )}
 
                   <div

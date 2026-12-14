@@ -18,7 +18,9 @@ import { BOARD_THEMES } from '../engine/boardGeometry';
 import { LUDO_STAGES, SNAKE_STAGES } from '../engine/stages';
 import { BoardThemeId, DiceColorId, GameSettings, GameType, TokenShapeId } from '../types/ludo';
 import { DICE_COLOR_PRESETS } from './Dice3D';
+import { OfflineDownloadCard, PWAInstallButton } from './PWAControls';
 import { TOKEN_SHAPE_PRESETS, TokenShapeSvg } from './TokenShape';
+import { OfflineState } from '../utils/offlineManager';
 
 interface ModalShellProps {
   title: string;
@@ -252,7 +254,7 @@ export const StageAndThemeModal: React.FC<StageAndThemeModalProps> = ({
       <div className="mb-5">
         <div className="flex items-center gap-2 text-xs font-semibold text-slate-300 mb-2">
           <Shapes className="w-4 h-4 text-amber-400" />
-          <span>Token Shape (6 Shapes)</span>
+          <span>Token Shape</span>
         </div>
         <div className="grid grid-cols-3 gap-2">
           {TOKEN_SHAPE_PRESETS.map((sh) => {
@@ -318,6 +320,8 @@ interface SettingsModalProps {
   onUpdateSettings: (next: GameSettings) => void;
   onResetStats: () => void;
   onClose: () => void;
+  offlineState?: OfflineState;
+  onDownloadOffline?: () => void;
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
@@ -325,6 +329,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onUpdateSettings,
   onResetStats,
   onClose,
+  offlineState,
+  onDownloadOffline,
 }) => {
   const ToggleRow = ({
     label,
@@ -415,7 +421,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <span>Token Shape</span>
           </div>
           <div className="text-xs text-slate-400 mt-0.5">
-            Choose from 6 token shapes for Ludo &amp; Snakes
+            Classic Circle default or choose another shape for Ludo &amp; Snakes
           </div>
         </div>
 
@@ -489,6 +495,26 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           })}
         </div>
       </div>
+
+      {offlineState && onDownloadOffline && (
+        <div className="mt-4 pt-4 border-t border-slate-800 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="font-semibold text-white text-sm sm:text-base">
+                Offline &amp; App Install
+              </div>
+              <div className="text-xs text-slate-400 mt-0.5">
+                Save all game files locally or install onto your home screen
+              </div>
+            </div>
+            <PWAInstallButton compact />
+          </div>
+          <OfflineDownloadCard
+            offlineState={offlineState}
+            onDownload={onDownloadOffline}
+          />
+        </div>
+      )}
 
       <div className="mt-5 pt-4 border-t border-slate-800 flex items-center justify-between gap-3">
         <button

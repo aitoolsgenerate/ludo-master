@@ -24,6 +24,8 @@ import {
   PlayerCount,
   PlayMode,
 } from '../types/ludo';
+import { OfflineState } from '../utils/offlineManager';
+import { OfflineDownloadCard, PWAInstallButton } from './PWAControls';
 
 interface HomeScreenProps {
   gameType: GameType;
@@ -50,6 +52,8 @@ interface HomeScreenProps {
   onResumeSavedGame: () => void;
   onOpenRules: () => void;
   onOpenSettings: () => void;
+  offlineState: OfflineState;
+  onDownloadOffline: () => void;
 }
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -77,6 +81,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onResumeSavedGame,
   onOpenRules,
   onOpenSettings,
+  offlineState,
+  onDownloadOffline,
 }) => {
   const [editingColorSeat, setEditingColorSeat] = useState<number | null>(null);
 
@@ -90,17 +96,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       style={{ backgroundColor: activeThemeObj.arenaBg }}
     >
       {/* Top Action Bar */}
-      <header className="max-w-6xl w-full mx-auto flex items-center justify-between gap-4">
+      <header className="max-w-6xl w-full mx-auto flex items-center justify-between gap-2 sm:gap-4 flex-wrap">
         <div className="flex items-center gap-3 shrink-0">
-          <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 flex items-center justify-center shadow-lg shadow-amber-500/20">
-            <Crown className="w-5 h-5 text-slate-950" />
-          </div>
+          <img
+            src="./icon-192.png"
+            alt="Ludo Master"
+            className="w-10 h-10 rounded-xl shadow-lg shadow-amber-500/20 border border-amber-400/50 object-cover"
+          />
           <span className="font-display font-extrabold text-xl tracking-tight text-white whitespace-nowrap">
             LUDO MASTER
           </span>
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <PWAInstallButton />
           <button
             type="button"
             onClick={onToggleSound}
@@ -202,6 +211,11 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 <span>Resume Saved Match</span>
               </button>
             )}
+
+            <OfflineDownloadCard
+              offlineState={offlineState}
+              onDownload={onDownloadOffline}
+            />
           </div>
         </section>
 

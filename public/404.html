@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ludo Master</title>
+    <script>
+      // GitHub Pages SPA subfolder-safe redirect back to base index.html
+      (function () {
+        var path = window.location.pathname;
+        var parts = path.split('/').filter(Boolean);
+        // If deployed in a project subfolder /<repo>/..., redirect to /<repo>/
+        var base = parts.length > 0 && window.location.hostname.endsWith('github.io')
+          ? '/' + parts[0] + '/'
+          : '/';
+        window.location.replace(base + window.location.search + window.location.hash);
+      })();
+    </script>
+  </head>
+  <body style="background:#0B132B;color:#fff;font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;">
+    <p>Redirecting to <a href="./" style="color:#fbbf24;">Ludo Master</a>...</p>
+  </body>
+</html>

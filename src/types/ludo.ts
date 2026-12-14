@@ -29,6 +29,7 @@ export type TurnPhase = 'WAIT_ROLL' | 'ROLLING' | 'SELECT_TOKEN' | 'ANIMATING' |
 export type ScreenView = 'HOME' | 'GAME';
 
 export type TokenShapeId =
+  | 'circle'
   | 'pawn'
   | 'star'
   | 'diamond'

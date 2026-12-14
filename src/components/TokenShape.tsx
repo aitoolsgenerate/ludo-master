@@ -8,6 +8,7 @@ export interface TokenShapePreset {
 }
 
 export const TOKEN_SHAPE_PRESETS: TokenShapePreset[] = [
+  { id: 'circle', name: 'Classic Circle' },
   { id: 'pawn', name: 'Royal Pawn' },
   { id: 'star', name: 'Royal Star' },
   { id: 'diamond', name: 'Crystal Gem' },
@@ -26,6 +27,8 @@ interface TokenShapeSvgProps {
 
 function getShapePath(shape: TokenShapeId): string {
   switch (shape) {
+    case 'circle':
+      return 'M 50 7 A 43 43 0 1 0 50 93 A 43 43 0 1 0 50 7 Z';
     case 'pawn':
       // Classic Ludo pin / chess pawn silhouette
       return 'M 50 10 C 63 10 70 20 70 30 C 70 38 64 44 59 47 L 75 80 C 78 86 73 91 66 91 L 34 91 C 27 91 22 86 25 80 L 41 47 C 36 44 30 38 30 30 C 30 20 37 10 50 10 Z';
@@ -90,11 +93,25 @@ export const TokenShapeSvg: React.FC<TokenShapeSvgProps> = ({
         />
       )}
 
-      {/* Subtle Inner Specular Accent */}
+      {/* Subtle Inner Accent */}
+      {shape === 'circle' && !label && (
+        <>
+          <circle
+            cx={50}
+            cy={50}
+            r={25}
+            fill="none"
+            stroke="#FFFFFF"
+            strokeWidth={3}
+            opacity={0.45}
+          />
+          <circle cx={38} cy={35} r={7.5} fill="#FFFFFF" opacity={0.5} />
+        </>
+      )}
       {shape === 'pawn' && !label && (
         <circle cx={46} cy={27} r={7} fill="#FFFFFF" opacity={0.55} />
       )}
-      {shape !== 'pawn' && !label && (
+      {shape !== 'pawn' && shape !== 'circle' && !label && (
         <circle cx={50} cy={51} r={12} fill="#FFFFFF" opacity={0.35} />
       )}
 
