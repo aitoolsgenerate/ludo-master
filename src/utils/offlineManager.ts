@@ -113,14 +113,20 @@ async function getMetaFromIDB(): Promise<OfflineMetaRecord | null> {
   }
 }
 
+function getAppBase(): string {
+  return import.meta.env.BASE_URL || './';
+}
+
 function toAbsoluteUrl(relativeOrUrl: string): string {
   return new URL(relativeOrUrl, window.location.href).href;
 }
 
 async function discoverAssetList(): Promise<AssetEntry[]> {
+  const base = getAppBase();
+
   // 1. Try production build's generated asset-manifest.json first
   try {
-    const res = await fetch('./asset-manifest.json', { cache: 'no-store' });
+    const res = await fetch(`${base}asset-manifest.json`, { cache: 'no-store' });
     if (res.ok) {
       const manifest = (await res.json()) as AssetManifest;
       if (Array.isArray(manifest.files) && manifest.files.length > 0) {
@@ -133,17 +139,17 @@ async function discoverAssetList(): Promise<AssetEntry[]> {
 
   // 2. Fallback discovery from loaded document scripts, stylesheets, and PWA assets
   const urls = new Set<string>([
-    './',
-    './index.html',
-    './offline.html',
-    './manifest.json',
-    './icon-192.png',
-    './icon-512.png',
-    './maskable-icon-512.png',
-    './apple-touch-icon.png',
-    './favicon.png',
-    './favicon.ico',
-    './icon.svg',
+    base,
+    `${base}index.html`,
+    `${base}offline.html`,
+    `${base}manifest.json`,
+    `${base}icon-192.png`,
+    `${base}icon-512.png`,
+    `${base}maskable-icon-512.png`,
+    `${base}apple-touch-icon.png`,
+    `${base}favicon.png`,
+    `${base}favicon.ico`,
+    `${base}icon.svg`,
   ]);
 
   document.querySelectorAll<HTMLScriptElement>('script[src]').forEach((el) => {
@@ -176,7 +182,7 @@ export async function isServiceWorkerActive(): Promise<boolean> {
     return false;
   }
   try {
-    const reg = await navigator.serviceWorker.getRegistration('./');
+    const reg = await navigator.serviceWorker.getRegistration(getAppBase());
     if (reg && (reg.active || reg.installing || reg.waiting)) {
       return true;
     }

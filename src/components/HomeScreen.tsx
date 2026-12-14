@@ -99,7 +99,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       <header className="max-w-6xl w-full mx-auto flex items-center justify-between gap-2 sm:gap-4 flex-wrap">
         <div className="flex items-center gap-3 shrink-0">
           <img
-            src="./icon-192.png"
+            src={`${import.meta.env.BASE_URL}icon-192.png`}
             alt="Ludo Master"
             className="w-10 h-10 rounded-xl shadow-lg shadow-amber-500/20 border border-amber-400/50 object-cover"
           />

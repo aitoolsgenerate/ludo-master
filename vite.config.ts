@@ -6,10 +6,14 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  // Use repository subpath base on GitHub Pages (e.g. "/ludo-master/")
+  // and relative "./" locally so assets resolve cleanly in every environment.
+  const rawBase = process.env.GITHUB_PAGES_BASE?.trim() || './';
+  const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+  const isRelativeBase = base === './';
+
   return {
-    // Relative base ensures assets & JS bundles load properly on GitHub Pages
-    // whether deployed at root "/" or inside a repository subfolder "/<repo>/"
-    base: './',
+    base,
     plugins: [
       react(),
       tailwindcss(),
@@ -21,7 +25,7 @@ export default defineConfig(() => {
         includeManifestIcons: false,
         includeAssets: [],
         manifest: {
-          id: './',
+          id: isRelativeBase ? './' : base,
           name: 'Ludo Master',
           short_name: 'Ludo Master',
           description:
@@ -30,8 +34,8 @@ export default defineConfig(() => {
           background_color: '#0B132B',
           display: 'standalone',
           orientation: 'any',
-          start_url: './',
-          scope: './',
+          start_url: isRelativeBase ? './' : base,
+          scope: isRelativeBase ? './' : base,
           categories: ['games', 'board'],
           icons: [
             {
@@ -65,9 +69,10 @@ export default defineConfig(() => {
           runtimeCaching: [
             {
               urlPattern: ({url}) => url.origin === self.location.origin,
-              handler: 'CacheFirst',
+              handler: 'NetworkFirst',
               options: {
                 cacheName: 'ludo-master-offline-v1',
+                networkTimeoutSeconds: 3,
                 expiration: {
                   maxEntries: 120,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
@@ -112,9 +117,7 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
+      // Copies src/assets into dist/ preserving subpath compatibility.
       {
         name: 'copy-unbundled-src-assets',
         apply: 'build',
@@ -169,11 +172,11 @@ export default defineConfig(() => {
                 if (
                   allowedExts.has(ext) &&
                   !excludedFiles.has(rel) &&
-                  !entry.name.startsWith('workbox-')
+                  !rel.startsWith('workbox-')
                 ) {
                   const stat = fs.statSync(fullPath);
                   entries.push({
-                    url: `./${rel}`,
+                    url: `${base}${rel}`,
                     size: stat.size,
                   });
                 }

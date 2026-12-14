@@ -58,7 +58,7 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
               <div className="flex items-center justify-between gap-3 mb-3">
                 <div className="flex items-center gap-2.5">
                   <img
-                    src="./icon-192.png"
+                    src={`${import.meta.env.BASE_URL}icon-192.png`}
                     alt="Ludo Master Icon"
                     className="w-9 h-9 rounded-xl border border-amber-400/40"
                   />
